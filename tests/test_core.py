@@ -11,8 +11,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from app.agent import EnterpriseAssistantService
 from app.middleware.guards import mask_pii
-from app.rag.retriever import HybridKnowledgeRetriever, rrf_fuse, zh_bigram
+from app.rag.retriever import HybridKnowledgeRetriever, rrf_fuse, table_to_markdown, zh_bigram
 from app.sql_agent.guard import SQLSecurityError, validate_readonly_sql
 from app.sql_agent.tools import compute_weighted_average, execute_readonly_sql
 from data.init_demo_db import init_demo_database
@@ -71,6 +72,25 @@ class TestEnterpriseRagText2Sql(unittest.TestCase):
         self.assertIn("138****8000", masked)
         self.assertIn("al***@example.com", masked)
         self.assertIn("1101**********123X", masked)
+
+    def test_table_to_markdown(self):
+        md = table_to_markdown([["部门", "预算"], ["AI研发部", "50万"], [None, None]])
+        self.assertIn("| 部门 | 预算 |", md)
+        self.assertIn("| AI研发部 | 50万 |", md)
+
+    def test_stream_ask_offline_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = init_demo_database(pathlib.Path(tmp) / "stream.db")
+            svc = EnterpriseAssistantService(
+                docs_dir=ROOT / "data" / "sample_docs",
+                db_path=db_path,
+                offline_only=True,
+            )
+            events = list(svc.stream_ask("HX-3000 巡检周期是多久？"))
+            names = [ev[0] for ev in events]
+            self.assertIn("tool", names)
+            self.assertIn("token", names)
+            self.assertEqual(names[-1], "done")
 
 
 if __name__ == "__main__":

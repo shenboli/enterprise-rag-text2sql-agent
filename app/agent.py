@@ -25,6 +25,7 @@ class EnterpriseAssistantService:
         self,
         docs_dir: pathlib.Path | None = None,
         db_path: pathlib.Path | None = None,
+        offline_only: bool = False,
     ) -> None:
         self.docs_dir = docs_dir or settings.docs_dir
         self.db_path = db_path or settings.demo_db_path
@@ -37,7 +38,8 @@ class EnterpriseAssistantService:
         self.checkpointer = None
         self.store = None
 
-        if settings.has_llm_key:
+        use_llm = settings.has_llm_key and not offline_only
+        if use_llm:
             from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
             self.llm = ChatOpenAI(
@@ -56,7 +58,7 @@ class EnterpriseAssistantService:
             docs_dir=self.docs_dir,
             embeddings=self.embeddings,
             llm=self.llm,
-            offline_bm25_only=not settings.has_llm_key,
+            offline_bm25_only=not use_llm,
         )
 
         if self.llm is not None:
@@ -171,3 +173,34 @@ class EnterpriseAssistantService:
             "answer": "\n".join(answer_parts),
             "tool_events": snippets,
         }
+
+    def stream_ask(self, query: str, thread_id: str = "default"):
+        """Yield ('tool' | 'token' | 'done', payload) tuples via LangChain stream_events v3 or offline demo."""
+        sanitized_query = mask_pii(query)
+        if self.agent is not None:
+            stream = self.agent.stream_events(
+                {"messages": [{"role": "user", "content": sanitized_query}]},
+                config={"configurable": {"thread_id": thread_id}},
+                version="v3",
+            )
+            for call in stream.tool_calls:
+                yield (
+                    "tool",
+                    {
+                        "source": call.tool_name,
+                        "content": f"入参={call.input} -> 结果={str(call.output)[:220]}",
+                    },
+                )
+            for msg in stream.messages:
+                for token in msg.text:
+                    yield ("token", {"text": token})
+            yield ("done", {"mode": "agent"})
+            return
+
+        result = self.ask(query, thread_id=thread_id)
+        for ev in result.get("tool_events", []):
+            yield ("tool", ev)
+        text = str(result.get("answer", ""))
+        for i in range(0, len(text), 12):
+            yield ("token", {"text": text[i : i + 12]})
+        yield ("done", {"mode": result.get("mode", "offline_demo")})

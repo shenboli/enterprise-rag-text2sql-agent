@@ -20,21 +20,85 @@ def zh_bigram(text: str) -> list[str]:
     return [cleaned[i : i + 2] for i in range(len(cleaned) - 1)]
 
 
+def table_to_markdown(rows: Sequence[Sequence[str | None]]) -> str:
+    """Convert a 2D extracted table into Markdown format so column-value alignment is preserved."""
+    cleaned = [
+        [("" if cell is None else str(cell)).replace("\n", " ").strip() for cell in row]
+        for row in rows
+        if any(cell is not None and str(cell).strip() for cell in row)
+    ]
+    if not cleaned:
+        return ""
+    header = cleaned[0]
+    sep = ["---"] * len(header)
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join(sep) + " |",
+    ]
+    for row in cleaned[1:]:
+        padded = row + [""] * max(0, len(header) - len(row))
+        lines.append("| " + " | ".join(padded[: len(header)]) + " |")
+    return "\n".join(lines)
+
+
+def _extract_pdf_text(path: pathlib.Path) -> str:
+    try:
+        import pdfplumber  # type: ignore
+    except ImportError as exc:
+        raise ImportError("解析 PDF 需要安装 pdfplumber: pip install pdfplumber") from exc
+
+    parts: list[str] = []
+    with pdfplumber.open(str(path)) as pdf:
+        for page in pdf.pages:
+            text = (page.extract_text() or "").strip()
+            if text:
+                parts.append(text)
+            for table in page.extract_tables() or []:
+                md = table_to_markdown(table)
+                if md:
+                    parts.append(md)
+    return "\n\n".join(parts)
+
+
+def _extract_docx_text(path: pathlib.Path) -> str:
+    try:
+        import docx  # type: ignore
+    except ImportError as exc:
+        raise ImportError("解析 Word 需要安装 python-docx: pip install python-docx") from exc
+
+    doc = docx.Document(str(path))
+    parts: list[str] = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    for table in doc.tables:
+        rows = [[cell.text for cell in row.cells] for row in table.rows]
+        md = table_to_markdown(rows)
+        if md:
+            parts.append(md)
+    return "\n\n".join(parts)
+
+
 def load_and_split_docs(
     docs_dir: pathlib.Path | str,
     chunk_size: int = 500,
     chunk_overlap: int = 80,
 ) -> list[Document]:
-    """Load markdown/text documents and recursively split into overlapping chunks."""
+    """Load markdown, text, PDF, and Word documents and recursively split into overlapping chunks."""
     directory = pathlib.Path(docs_dir)
     if not directory.is_dir():
         raise FileNotFoundError(f"Docs directory not found: {directory}")
 
     raw_docs: list[Document] = []
     for path in sorted(directory.glob("*")):
-        if path.suffix.lower() not in {".md", ".txt"} or not path.is_file():
+        if not path.is_file():
             continue
-        content = path.read_text(encoding="utf-8").strip()
+        suffix = path.suffix.lower()
+        if suffix in {".md", ".txt"}:
+            content = path.read_text(encoding="utf-8").strip()
+        elif suffix == ".pdf":
+            content = _extract_pdf_text(path).strip()
+        elif suffix == ".docx":
+            content = _extract_docx_text(path).strip()
+        else:
+            continue
         if content:
             raw_docs.append(Document(page_content=content, metadata={"source": path.name}))
 

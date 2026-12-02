@@ -70,21 +70,12 @@ async def chat_stream(req: ChatRequest, request: Request):
         if await request.is_disconnected():
             return
 
-        result = await asyncio.to_thread(service.ask, req.query, req.thread_id)
-        for ev in result.get("tool_events", []):
+        for event_name, payload in service.stream_ask(req.query, thread_id=req.thread_id):
             if await request.is_disconnected():
                 return
-            yield f"event: tool\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
-
-        text = str(result.get("answer", ""))
-        for i in range(0, len(text), 12):
-            if await request.is_disconnected():
-                return
-            chunk = text[i : i + 12]
-            yield f"event: token\ndata: {json.dumps({'text': chunk}, ensure_ascii=False)}\n\n"
-            await asyncio.sleep(0.02)
-
-        yield f"event: done\ndata: {json.dumps({'mode': result.get('mode')}, ensure_ascii=False)}\n\n"
+            yield f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+            if event_name == "token":
+                await asyncio.sleep(0.01)
 
     return StreamingResponse(
         event_generator(),
