@@ -1,0 +1,14 @@
+[
+  {"question": "HX-3000 存储阵列多久巡检一次？", "expected_source": "01_it_asset_policy.md", "expected_keyword": "90 天"},
+  {"question": "GPU 推理节点需要检查什么指标？", "expected_source": "01_it_asset_policy.md", "expected_keyword": "ECC"},
+  {"question": "电脑紧急故障找哪个分机？多久响应？", "expected_source": "01_it_asset_policy.md", "expected_keyword": "8001"},
+  {"question": "IT 设备报修流程在哪里提交？", "expected_source": "01_it_asset_policy.md", "expected_keyword": "报修单"},
+  {"question": "北京出差住宿费一晚最高多少钱？", "expected_source": "02_travel_reimbursement.md", "expected_keyword": "500"},
+  {"question": "合肥出差住宿标准是多少？", "expected_source": "02_travel_reimbursement.md", "expected_keyword": "380"},
+  {"question": "出差回来最迟几个工作日内要报销？", "expected_source": "02_travel_reimbursement.md", "expected_keyword": "15"},
+  {"question": "LT-2026-04 制度规定高铁几小时内坐二等座？", "expected_source": "02_travel_reimbursement.md", "expected_keyword": "6 小时"},
+  {"question": "员工绩效加权平均分怎么算？", "expected_source": "03_data_metric_glossary.md", "expected_keyword": "SUM(score * weight)"},
+  {"question": "统计有效订单总额时要排除什么状态？", "expected_source": "03_data_metric_glossary.md", "expected_keyword": "cancelled"},
+  {"question": "给外部大模型发文本前要做什么脱敏？", "expected_source": "04_rag_architecture_guide.md", "expected_keyword": "PII"},
+  {"question": "DEV-AI-09 规范对密钥配置有什么要求？", "expected_source": "04_rag_architecture_guide.md", "expected_keyword": ".env"}
+]
